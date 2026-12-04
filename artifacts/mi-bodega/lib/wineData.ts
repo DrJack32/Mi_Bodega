@@ -1,3 +1,5 @@
+import type { WineInventory } from './wineInventory';
+
 export type WineType =
   | "tinto"
   | "blanco"
@@ -72,6 +74,7 @@ export interface Wine {
   tastings: WineTasting[];
   stock: WineStock[];
   stockMovements: WineStockMovement[];
+  excelLots?: WineInventory[];
   isFavorite: boolean;
   createdAt: string;
   ocrUsed: boolean;
@@ -79,7 +82,7 @@ export interface Wine {
 
 export type WineFormData = Omit<
   Wine,
-  "id" | "createdAt" | "tastings" | "stock" | "stockMovements"
+  "id" | "createdAt" | "tastings" | "stock" | "stockMovements" | "excelLots"
 >;
 
 export type TastingFormData = Omit<WineTasting, "id" | "createdAt">;
@@ -410,10 +413,15 @@ export function normalizeWineRecord(
   const rawTastings = value.tastings;
   const rawStock = value.stock;
   const rawStockMovements = value.stockMovements;
+  const legacyLot = normalizeExcelLot(value.inventory);
+  const excelLots = Array.isArray(value.excelLots)
+    ? value.excelLots.flatMap(lot => { const clean = normalizeExcelLot(lot); return clean ? [clean] : []; })
+    : legacyLot ? [legacyLot] : undefined;
   const hasTastingHistory = Array.isArray(rawTastings);
   const tastings = hasTastingHistory
     ? rawTastings.map((item) => normalizeTasting(item, tastingIds))
-    : [
+    : legacyLot && ![value.date, value.location, value.price, value.rating, value.notes].some(Boolean) && typeof value.wouldRepeat !== 'boolean'
+      ? [] : [
         normalizeTasting(
           {
             date: value.date,
@@ -431,7 +439,10 @@ export function normalizeWineRecord(
       ];
   const stock = Array.isArray(rawStock)
     ? rawStock.map((item) => normalizeStock(item, stockIds))
-    : [];
+    : legacyLot && legacyLot.quantity > 0 ? [{
+      ...createStock({ location: legacyLot.storage, quantity: legacyLot.quantity, price: legacyLot.pricePerBottle?.toFixed(2) ?? '' }),
+      addedAt: asDate(value.createdAt),
+    }] : [];
   const stockMovements = Array.isArray(rawStockMovements)
     ? rawStockMovements.map((item) =>
         normalizeStockMovement(item, stockMovementIds),
@@ -450,6 +461,7 @@ export function normalizeWineRecord(
     tastings,
     stock,
     stockMovements,
+    excelLots,
     date: "",
     location: "",
     price: "",
@@ -469,6 +481,18 @@ export function normalizeWineRecord(
   }
 
   return syncWineSummary(wine);
+}
+
+function normalizeExcelLot(value: unknown): WineInventory | undefined {
+  if (!isRecord(value) || !asString(value.storage).trim()) return undefined;
+  const lot: WineInventory = { storage: asString(value.storage).trim(), quantity: asQuantity(value.quantity, 0) };
+  const textFields = ['importKey', 'reference', 'purchaseDate', 'aging', 'profile', 'pairing', 'service', 'drinkingWindow', 'photoFiles', 'referencePhotoUrl', 'remarks'] as const;
+  for (const field of textFields) {
+    const text = asString(value[field]).trim();
+    if (text) lot[field] = text;
+  }
+  if (typeof value.pricePerBottle === 'number' && Number.isFinite(value.pricePerBottle) && value.pricePerBottle >= 0) lot.pricePerBottle = value.pricePerBottle;
+  return lot;
 }
 
 export function normalizeWineRecords(value: unknown): Wine[] {

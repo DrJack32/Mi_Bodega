@@ -1,5 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Crypto from "expo-crypto";
+import { addExcelLots } from "@/lib/cellarExcel";
+import type { InventoryCandidate } from "@/lib/wineInventory";
 import React, {
   createContext,
   useCallback,
@@ -76,6 +78,7 @@ interface WineContextValue {
   backupReminder: BackupReminder;
   backupReminderDue: boolean;
   addWine: (data: WineFormData, entry?: InitialWineEntry) => Promise<Wine>;
+  importWines: (rows: InventoryCandidate[]) => Promise<number>;
   updateWine: (id: string, data: Partial<WineFormData>) => Promise<void>;
   deleteWine: (id: string) => Promise<void>;
   toggleFavorite: (id: string) => Promise<void>;
@@ -476,6 +479,14 @@ export function WineProvider({ children }: { children: React.ReactNode }) {
     [commit, runMutation],
   );
 
+  const importWines = useCallback((rows: InventoryCandidate[]) => runMutation(async current => {
+    const imported = addExcelLots(current.wines, rows);
+    if (imported.count) {
+      await commit({ wines: imported.wines, storageLocations: normalizeStorageLocations([...current.storageLocations, ...imported.locations]) });
+    }
+    return imported.count;
+  }), [commit, runMutation]);
+
   const addTasting = useCallback(
     (wineId: string, data: TastingFormData, stockEntryId?: string) =>
       runMutation(async (current) => {
@@ -619,6 +630,7 @@ export function WineProvider({ children }: { children: React.ReactNode }) {
           wines.length > 0,
         ),
         addWine,
+        importWines,
         updateWine,
         deleteWine,
         toggleFavorite,

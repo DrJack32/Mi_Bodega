@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Alert,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -554,6 +555,30 @@ export default function WineDetailScreen() {
               </View>
             </>
           )}
+
+          {wine.excelLots?.length ? (
+            <>
+              <SectionTitle title="Ficha importada de Excel" />
+              {wine.excelLots.map((lot, index) => (
+                <View key={lot.importKey ?? `${lot.storage}-${index}`} style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, borderRadius: colors.radius }]}>
+                  <InfoRow label="Referencia" value={lot.reference} />
+                  <InfoRow label="Fecha de compra" value={lot.purchaseDate?.split('-').reverse().join('/')} />
+                  <InfoRow label="Crianza" value={lot.aging} />
+                  <InfoRow label="Perfil orientativo" value={lot.profile} />
+                  <InfoRow label="Maridaje" value={lot.pairing} />
+                  <InfoRow label="Servicio" value={lot.service} />
+                  <InfoRow label="Ventana de consumo" value={lot.drinkingWindow} />
+                  <InfoRow label="Archivos de foto" value={lot.photoFiles} />
+                  <InfoRow label="Observaciones" value={lot.remarks} />
+                  {lot.referencePhotoUrl && /^https:\/\//i.test(lot.referencePhotoUrl) ? (
+                    <Pressable accessibilityRole="link" onPress={() => Linking.openURL(lot.referencePhotoUrl!).catch(() => Alert.alert('No se pudo abrir la imagen'))}>
+                      <InfoRow label="Imagen" value="Abrir referencia" />
+                    </Pressable>
+                  ) : null}
+                </View>
+              ))}
+            </>
+          ) : null}
 
           {stockCount > 0 && (
             <>

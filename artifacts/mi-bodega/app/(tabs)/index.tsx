@@ -13,6 +13,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WineCard } from "@/components/WineCard";
+import { ChoiceSheet } from "@/components/ChoiceSheet";
+import { catalogText, denominationChoices, denominationKey, tastingDateKeys, tastingMonthChoices } from "@/lib/wineCatalog";
 import { Wine, WineType, useWines } from "@/contexts/WineContext";
 import { useColors } from "@/hooks/useColors";
 import {
@@ -39,6 +41,8 @@ const FILTER_OPTIONS: { label: string; value: WineType | "all" }[] = [
 
 const SORT_OPTIONS = [
   { label: "Recientes", value: "recent" },
+  { label: "Fecha de cata", value: "tasting" },
+  { label: "Denominación", value: "denomination" },
   { label: "Puntuación", value: "rating" },
   { label: "Precio", value: "price" },
   { label: "Nombre", value: "name" },
@@ -55,9 +59,16 @@ export default function BibliotecaScreen() {
   const [collectionFilter, setCollectionFilter] = useState<
     "all" | "cellar" | "tasted"
   >("all");
-  const [sortBy, setSortBy] = useState<"recent" | "rating" | "price" | "name">(
+  const [sortBy, setSortBy] = useState<"recent" | "rating" | "price" | "name" | "tasting" | "denomination">(
     "recent",
   );
+  const [month, setMonth] = useState("");
+  const [denomination, setDenomination] = useState("");
+  const [selector, setSelector] = useState<"month" | "denomination" | null>(null);
+  const months = useMemo(() => tastingMonthChoices(wines), [wines]);
+  const denominations = useMemo(() => denominationChoices(wines), [wines]);
+  const activeMonth = months.find(option => option.value === month);
+  const activeDenomination = denominations.find(option => option.value === denomination);
 
   const filtered = useMemo(() => {
     let list = [...wines];
@@ -76,17 +87,23 @@ export default function BibliotecaScreen() {
       });
     }
 
+    const dates = new Map<string, string>();
+    if (activeMonth || sortBy === "tasting") {
+      for (const wine of list) {
+        const key = tastingDateKeys(wine).find(date => !activeMonth || date.startsWith(activeMonth.value));
+        if (key) dates.set(wine.id, key);
+      }
+    }
+    if (activeMonth) list = list.filter(wine => dates.has(wine.id));
+    if (activeDenomination) list = list.filter(wine => denominationKey(wine.denomination) === activeDenomination.value);
+
     if (search.trim()) {
-      const q = search.toLowerCase();
+      const q = catalogText(search);
+      const origin = denominationKey(search);
       list = list.filter(
         (w) =>
-          w.name.toLowerCase().includes(q) ||
-          w.winery.toLowerCase().includes(q) ||
-          w.country.toLowerCase().includes(q) ||
-          w.region.toLowerCase().includes(q) ||
-          w.denomination.toLowerCase().includes(q) ||
-          w.grapes.toLowerCase().includes(q) ||
-          w.agingCategory.toLowerCase().includes(q) ||
+          [w.name, w.winery, w.country, w.region, w.denomination, w.grapes, w.agingCategory].some(value => catalogText(value).includes(q)) ||
+          (origin && denominationKey(w.denomination).includes(origin)) ||
           w.barcode.includes(q) ||
           w.vintage.includes(q) ||
           w.stock.some((entry) => entry.location.toLowerCase().includes(q)) ||
@@ -98,6 +115,13 @@ export default function BibliotecaScreen() {
 
     list.sort((a, b) => {
       switch (sortBy) {
+        case "tasting":
+          return (dates.get(b.id) ?? '').localeCompare(dates.get(a.id) ?? '') || b.createdAt.localeCompare(a.createdAt);
+        case "denomination": {
+          const first = denominationKey(a.denomination);
+          const second = denominationKey(b.denomination);
+          return Number(!first) - Number(!second) || first.localeCompare(second, 'es') || a.name.localeCompare(b.name, 'es');
+        }
         case "rating":
           return getWineAverageRating(b) - getWineAverageRating(a);
         case "price":
@@ -112,7 +136,7 @@ export default function BibliotecaScreen() {
     });
 
     return list;
-  }, [wines, search, filterType, collectionFilter, sortBy]);
+  }, [wines, search, filterType, collectionFilter, sortBy, activeMonth, activeDenomination]);
 
   const cellarBottleCount = useMemo(
     () => wines.reduce((sum, wine) => sum + getWineStockCount(wine), 0),
@@ -121,6 +145,7 @@ export default function BibliotecaScreen() {
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
+  const hasCatalogFilters = Boolean(activeMonth || activeDenomination);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -136,7 +161,7 @@ export default function BibliotecaScreen() {
               Mi Bodega
             </Text>
             <Text style={[styles.headerSub, { color: colors.mutedForeground }]}>
-              {wines.length} {wines.length === 1 ? "vino" : "vinos"} ·{" "}
+              {hasCatalogFilters ? `${filtered.length} de ` : ''}{wines.length} {wines.length === 1 ? "vino" : "vinos"} ·{" "}
               {cellarBottleCount}{" "}
               {cellarBottleCount === 1
                 ? "botella guardada"
@@ -248,6 +273,18 @@ export default function BibliotecaScreen() {
           }}
         />
 
+        <View style={styles.catalogControls}>
+          {(['month', 'denomination'] as const).map(key => {
+            const label = key === 'month' ? 'Mes de cata' : 'Denominación';
+            const selection = key === 'month' ? activeMonth : activeDenomination;
+            return <Pressable key={key} accessibilityRole="button" accessibilityLabel={selection ? `${label}: ${selection.label}` : label}
+              onPress={() => setSelector(key)} style={[styles.catalogButton, { borderColor: selection ? colors.primary : colors.border }]}>
+              <Ionicons name={key === 'month' ? 'calendar-outline' : 'pricetag-outline'} size={16} color={colors.primary} />
+              <Text numberOfLines={1} style={{ color: colors.foreground, flex: 1, fontSize: 13 }}>{selection?.label ?? label}</Text>
+              <Ionicons name="chevron-down" size={14} color={colors.primary} />
+            </Pressable>;
+          })}
+        </View>
         <FlatList
           data={SORT_OPTIONS}
           horizontal
@@ -278,6 +315,13 @@ export default function BibliotecaScreen() {
         />
       </View>
 
+      {selector === 'month' ? <ChoiceSheet title="Mes de cata" value={activeMonth?.value ?? ''}
+        options={months.length ? [{ value: '', label: 'Todos los meses' }, ...months] : []}
+        emptyLabel="Todavía no hay catas con fecha" onClose={() => setSelector(null)} onSelect={option => setMonth(option.value)} /> : null}
+      {selector === 'denomination' ? <ChoiceSheet title="Denominación de origen" value={activeDenomination?.value ?? ''}
+        options={denominations.length ? [{ value: '', label: 'Todas las denominaciones' }, ...denominations] : []}
+        emptyLabel="Todavía no hay denominaciones" searchPlaceholder={denominations.length ? 'Buscar denominación' : undefined}
+        onClose={() => setSelector(null)} onSelect={option => setDenomination(option.value)} /> : null}
       <FlatList
         data={filtered}
         numColumns={2}
@@ -297,12 +341,12 @@ export default function BibliotecaScreen() {
               color={colors.mutedForeground}
             />
             <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
-              {search || filterType !== "all" || collectionFilter !== "all"
+              {hasCatalogFilters || search || filterType !== "all" || collectionFilter !== "all"
                 ? "Sin resultados"
                 : "Tu bodega está vacía"}
             </Text>
             <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-              {search || filterType !== "all" || collectionFilter !== "all"
+              {hasCatalogFilters || search || filterType !== "all" || collectionFilter !== "all"
                 ? "Prueba con otros filtros"
                 : "Pulsa + para añadir tu primer vino"}
             </Text>
@@ -332,6 +376,8 @@ export default function BibliotecaScreen() {
 }
 
 const styles = StyleSheet.create({
+  catalogControls: { flexDirection: 'row', gap: 8, maxWidth: 520, marginBottom: 8 },
+  catalogButton: { flex: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, borderWidth: 1, borderRadius: 8 },
   container: { flex: 1 },
   header: {
     paddingHorizontal: 16,

@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
 import * as Sharing from "expo-sharing";
+import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
@@ -33,6 +34,7 @@ function formatBackupDate(value: string | null) {
 
 export default function DatosScreen() {
   const colors = useColors();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const {
     wines,
@@ -212,6 +214,15 @@ export default function DatosScreen() {
             </Text>
           </View>
         )}
+
+        <Pressable accessibilityRole="button" onPress={() => router.push('/import-inventory')}
+          style={[styles.panel, { backgroundColor: colors.card, borderColor: colors.border, borderRadius: colors.radius }]}>
+          <View style={styles.panelHeader}>
+            <Ionicons name="grid-outline" size={22} color={colors.primary} />
+            <Text style={[styles.panelTitle, { color: colors.foreground, flex: 1 }]}>Importar inventario Excel</Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.primary} />
+          </View>
+        </Pressable>
 
         <View
           style={[

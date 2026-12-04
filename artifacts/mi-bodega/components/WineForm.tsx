@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -16,15 +16,18 @@ import {
 } from "react-native";
 import { useColors } from "@/hooks/useColors";
 import { CoverEditor } from "@/components/CoverEditor";
+import { ChoiceSheet } from "@/components/ChoiceSheet";
 import { FramedWinePhoto } from "@/components/FramedWinePhoto";
 import { PhotoViewer } from "@/components/PhotoViewer";
 import {
   InitialWineEntry,
   WineFormData,
   WineType,
+  useWines,
 } from "@/contexts/WineContext";
 import { callOCR, callOCRForPhotos } from "@/lib/ocr";
 import { normalizeBarcode } from "@/lib/wineLookup";
+import { denominationChoices, denominationKey, formatDenomination } from "@/lib/wineCatalog";
 
 const WINE_TYPES: { value: WineType; label: string; color: string }[] = [
   { value: "tinto", label: "Tinto", color: "#7B2D3E" },
@@ -129,6 +132,9 @@ export function WineForm({
   onCancel,
 }: WineFormProps) {
   const colors = useColors();
+  const { wines } = useWines();
+  const denominations = useMemo(() => denominationChoices(wines), [wines]);
+  const [showDenominations, setShowDenominations] = useState(false);
   const [form, setForm] = useState<WineFormData>({
     ...EMPTY_FORM,
     ...initialValues,
@@ -302,10 +308,11 @@ export function WineForm({
       );
       return;
     }
-    let formToSave = form;
+    const denomination = denominationChoices([...wines, form]).find(choice => choice.value === denominationKey(form.denomination));
+    let formToSave = { ...form, denomination: denomination?.label ?? formatDenomination(form.denomination) };
     if (form.barcode.trim()) {
       try {
-        formToSave = { ...form, barcode: normalizeBarcode(form.barcode) };
+        formToSave = { ...formToSave, barcode: normalizeBarcode(form.barcode) };
       } catch (error) {
         Alert.alert(
           "Código de barras no válido",
@@ -775,13 +782,17 @@ export function WineForm({
         </View>
 
         <FieldLabel label="Denominación de origen" optional />
-        <TextInput
-          style={inputStyle}
-          value={form.denomination}
-          onChangeText={(v) => set("denomination", v)}
-          placeholder="DOCa Rioja"
-          placeholderTextColor={colors.mutedForeground}
-        />
+        <View style={styles.denominationRow}>
+          <TextInput style={[inputStyle, styles.denominationInput]} value={form.denomination}
+            onChangeText={value => set("denomination", value)} accessibilityLabel="Denominación de origen"
+            placeholder="DOCa Rioja" placeholderTextColor={colors.mutedForeground} />
+          {denominations.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel="Elegir denominación guardada"
+            onPress={() => setShowDenominations(true)} style={[styles.denominationButton, { borderColor: colors.border, backgroundColor: colors.card }]}>
+            <Ionicons name="list-outline" size={21} color={colors.primary} />
+          </Pressable> : null}
+        </View>
+        {showDenominations ? <ChoiceSheet title="Denominaciones guardadas" options={denominations} value={denominationKey(form.denomination)}
+          searchPlaceholder="Buscar denominación" onClose={() => setShowDenominations(false)} onSelect={option => set("denomination", option.label)} /> : null}
 
         <FieldLabel label="Variedades de uva" optional />
         <TextInput
@@ -1215,6 +1226,9 @@ export function WineForm({
 }
 
 const styles = StyleSheet.create({
+  denominationRow: { flexDirection: 'row', gap: 8, alignItems: 'stretch' },
+  denominationInput: { flex: 1, minWidth: 0 },
+  denominationButton: { width: 44, minHeight: 44, borderWidth: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   container: { flex: 1 },
   header: {
     flexDirection: "row",
