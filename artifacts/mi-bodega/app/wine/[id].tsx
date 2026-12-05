@@ -17,8 +17,10 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PhotoViewer } from "@/components/PhotoViewer";
 import { FramedWinePhoto } from "@/components/FramedWinePhoto";
+import { WineSharePreview } from "@/components/WineSharePreview";
 import { useColors } from "@/hooks/useColors";
 import { useWines } from "@/contexts/WineContext";
+import { getWineShareCard } from "@/lib/wineShare";
 import {
   getWineAverageRating,
   getWineStockCount,
@@ -83,6 +85,7 @@ export default function WineDetailScreen() {
   const wine = getWine(id ?? "");
   const [photoIndex, setPhotoIndex] = useState(0);
   const [viewerOpen, setViewerOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const photoScroll = useRef<ScrollView>(null);
 
   useEffect(() => {
@@ -259,6 +262,14 @@ export default function WineDetailScreen() {
               <Ionicons name="arrow-back" size={22} color="#FFF" />
             </Pressable>
             <View style={styles.heroActions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Compartir vino"
+                onPress={() => setShareOpen(true)}
+                style={[styles.circleBtn, { backgroundColor: "rgba(0,0,0,0.4)" }]}
+              >
+                <Ionicons name="share-social-outline" size={20} color="#FFF" />
+              </Pressable>
               <Pressable
                 onPress={async () => {
                   try {
@@ -864,6 +875,7 @@ export default function WineDetailScreen() {
           )}
         </View>
       </ScrollView>
+      {shareOpen ? <WineSharePreview key={wine.id} card={getWineShareCard(wine)} onClose={() => setShareOpen(false)} /> : null}
       <PhotoViewer
         visible={viewerOpen}
         photos={wine.photos}
