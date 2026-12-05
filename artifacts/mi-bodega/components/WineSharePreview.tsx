@@ -100,8 +100,9 @@ export function WineSharePreview({ card, onClose }: {
               <View style={styles.details}>
                 <Text style={styles.title} numberOfLines={3}>{card.title}</Text>
                 {card.winery ? <Text style={styles.winery} numberOfLines={2}>{card.winery}</Text> : null}
-                {card.style || card.details ? <View style={styles.divider} /> : null}
+                {card.style || card.aging || card.details ? <View style={styles.divider} /> : null}
                 {card.style ? <Text style={styles.metadata} numberOfLines={2}>{card.style}</Text> : null}
+                {card.aging ? <Text style={styles.metadata} numberOfLines={3}>{card.aging}</Text> : null}
                 {card.details ? <Text style={styles.metadata} numberOfLines={3}>{card.details}</Text> : null}
               </View>
             </View>
